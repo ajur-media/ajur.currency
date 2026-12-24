@@ -24,17 +24,18 @@ interface CurrencyInterface
      *
      * @param array $options
      * @param LoggerInterface|null $logger
-     * @return mixed
+     * @return void
      */
-    public static function init(array $options = [], LoggerInterface $logger = null);
+    public static function init(array $options = [], ?LoggerInterface $logger = null): void;
 
     /**
      * Фильтрует набор данных из ЦБР на предмет валют по набору кодов
      *
      * @param array $codes
+     * @param string|null $fetch_date дата в формате d/m/Y
      * @return bool
      */
-    public static function selectCurrencySet(array $codes):bool ;
+    public static function selectCurrencySet(array $codes = [], ?string $fetch_date = null): bool;
 
     /**
      * Возвращает информацию о загруженных валютах

@@ -35,23 +35,24 @@ class Currency implements CurrencyInterface
     /**
      * @var array Отладочный набор данных
      */
-    private static $cbr_prices_full;
+    private static array $cbr_prices_full = [];
 
     /**
      * @var array Полный набор данных
      */
-    public static array $cbr_response_raw_data;
+    public static array $cbr_response_raw_data = [];
 
     /**
-     * @var LoggerInterface
+     * @var LoggerInterface|null
      */
-    private static LoggerInterface $logger;
+    private static ?LoggerInterface $logger = null;
 
     /**
      * @param array $options
      * @param LoggerInterface|null $logger
+     * @return void
      */
-    public static function init(array $options = [], LoggerInterface $logger = null)
+    public static function init(array $options = [], ?LoggerInterface $logger = null): void
     {
         /*self::$options['locale']
             = array_key_exists('locale', $options)
@@ -90,13 +91,23 @@ class Currency implements CurrencyInterface
     }
 
     /**
+     * Возвращает логгер; при отсутствии инициализации использует NullLogger.
+     *
+     * @return LoggerInterface
+     */
+    private static function logger(): LoggerInterface
+    {
+        return self::$logger ??= new NullLogger();
+    }
+
+    /**
      * Фильтрует набор данных из ЦБР на предмет валют по набору кодов
      *
      * @param array $codes
-     * @param null $fetch_date
+     * @param string|null $fetch_date
      * @return bool
      */
-    public static function selectCurrencySet(array $codes = [], $fetch_date = null):bool
+    public static function selectCurrencySet(array $codes = [], ?string $fetch_date = null): bool
     {
         $daily = self::loadCurrencyDataset($fetch_date);
 
@@ -216,10 +227,7 @@ class Currency implements CurrencyInterface
             }
 
         } catch (RuntimeException $e) {
-            if (self::$logger instanceof LoggerInterface) {
-                self::$logger->error('[ERROR] Load Currency ', [$e->getMessage()]);
-            }
-
+            self::logger()->error('[ERROR] Load Currency ', [$e->getMessage()]);
         }
 
         return $current_currency;
