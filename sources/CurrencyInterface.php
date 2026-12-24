@@ -65,5 +65,23 @@ interface CurrencyInterface
      * @param string $filename
      * @return array
      */
-    public static function loadFile(string $filename):array;
+    public static function loadFile(string $filename): array;
+
+    /**
+     * Форматирует сумму с символом валюты по метаданным.
+     *
+     * @param float|int|string $amount
+     * @param string $currencyCode
+     * @return string
+     */
+    public static function formatMoney(float|int|string $amount, string $currencyCode): string;
+
+    /**
+     * Форматирует сумму без символа валюты по метаданным.
+     *
+     * @param float|int|string $amount
+     * @param string $currencyCode
+     * @return string
+     */
+    public static function formatMoneySimple(float|int|string $amount, string $currencyCode): string;
 }

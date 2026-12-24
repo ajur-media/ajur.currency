@@ -10,10 +10,13 @@ use RuntimeException;
 
 class Currency implements CurrencyInterface
 {
+    use CurrencyMetadataTrait;
+
     /**
      * @var array [
      * - locale - локаль, по умолчанию ru_RU
-     * - max_currency_string_length - максимальная длина строки с записью валюты (5)
+     * - out_format - формат sprintf для legacy-режима
+     * - format_method - legacy | meta | numfmt (alias meta)
      * ]
      */
     private static array $options = [
@@ -76,7 +79,7 @@ class Currency implements CurrencyInterface
             ...$options
         ];
 
-        if (!in_array(self::$options['format_method'], ['legacy', 'numfmt'])) {
+        if (!in_array(self::$options['format_method'], ['legacy', 'meta', 'numfmt'], true)) {
             self::$options['format_method'] = 'legacy';
         }
 
@@ -221,9 +224,8 @@ class Currency implements CurrencyInterface
                 throw new RuntimeException( "Currency file does not contain DATA section", 3 );
             }
 
-            // добиваем валюту до $MAX_CURRENCY_STRING_LENGTH нулями (то есть 55.4 (4 десятых) добивается до 55.40 (40 копеек)
             foreach ($file_content['summary'] as $currency_code => $currency_data) {
-                $current_currency[ $currency_code ] = sprintf(self::$options['out_format'], $currency_data);
+                $current_currency[$currency_code] = self::formatFileValue($currency_data, (string)$currency_code);
             }
 
         } catch (RuntimeException $e) {
@@ -259,6 +261,90 @@ class Currency implements CurrencyInterface
     }
 
     /**
+     * Форматирует числовое значение по метаданным валюты.
+     *
+     * @param float|int|string $amount
+     * @param string $currencyCode
+     * @param bool $withSymbol
+     * @return string
+     */
+    private static function formatAmountByMetadata(float|int|string $amount, string $currencyCode, bool $withSymbol): string
+    {
+        if (is_string($amount)) {
+            $amount = str_replace(',', '.', $amount);
+        }
+
+        $value = (float)$amount;
+        if ($value == 0.0) {
+            $value = 0.0;
+        }
+
+        $metadata = self::currencyMetadata($currencyCode);
+        $negative = $value < 0;
+        $formatted = number_format(
+            abs($value),
+            $metadata['precision'],
+            $metadata['decimal_mark'],
+            $metadata['thousands_separator']
+        );
+
+        if (!$withSymbol) {
+            return ($negative ? '-' : '') . $formatted;
+        }
+
+        $symbol = $metadata['symbol'];
+        $symbolSuffix = $symbol === '' ? '' : ' ' . $symbol;
+
+        if ($metadata['symbol_first']) {
+            return ($negative ? '-' : '') . $symbol . $formatted;
+        }
+
+        return ($negative ? '-' : '') . $formatted . $symbolSuffix;
+    }
+
+    /**
+     * Форматирует сумму с символом валюты по метаданным.
+     *
+     * @param float|int|string $amount
+     * @param string $currencyCode
+     * @return string
+     */
+    public static function formatMoney(float|int|string $amount, string $currencyCode): string
+    {
+        return self::formatAmountByMetadata($amount, $currencyCode, true);
+    }
+
+    /**
+     * Форматирует сумму без символа валюты по метаданным.
+     *
+     * @param float|int|string $amount
+     * @param string $currencyCode
+     * @return string
+     */
+    public static function formatMoneySimple(float|int|string $amount, string $currencyCode): string
+    {
+        return self::formatAmountByMetadata($amount, $currencyCode, false);
+    }
+
+    /**
+     * Форматирует значение из файла согласно выбранному format_method.
+     *
+     * @param mixed $value
+     * @param string $currencyCode
+     * @return string
+     */
+    private static function formatFileValue(mixed $value, string $currencyCode): string
+    {
+        $method = self::$options['format_method'];
+
+        if ($method === 'meta' || $method === 'numfmt') {
+            return self::formatMoneySimple($value, $currencyCode);
+        }
+
+        return sprintf(self::$options['out_format'], $value);
+    }
+
+    /**
      * Форматирует
      *
      * @param $value
@@ -285,6 +371,7 @@ class Currency implements CurrencyInterface
      * @param $format
      * @param $number
      * @return array|mixed|string|string[]
+     * @deprecated Use formatMoney() or formatMoneySimple() instead.
      */
     public static function money_format_with_locale($format, $number): mixed
     {
@@ -293,6 +380,12 @@ class Currency implements CurrencyInterface
             setlocale(LC_MONETARY, '');
         }
         $locale = localeconv();
+        $decimalPoint = (string)($locale['mon_decimal_point'] ?? '');
+        if ($decimalPoint === '') {
+            $decimalPoint = '.';
+        }
+        $thousandsSeparator = (string)($locale['mon_thousands_sep'] ?? '');
+
         preg_match_all($regex, (string) $format, $matches, PREG_SET_ORDER);
         foreach ($matches as $fmatch) {
             $value = (float)$number;
@@ -305,7 +398,9 @@ class Currency implements CurrencyInterface
             ];
             $width = (int)($fmatch[2] ?? 0);
             $left = (int)($fmatch[3] ?? 0);
-            $right      = trim($fmatch[4]) === '' ? $locale['int_frac_digits'] : (int)$fmatch[4];
+            $right = trim((string)($fmatch[4] ?? '')) === ''
+                ? (int)($locale['int_frac_digits'] ?? 2)
+                : (int)$fmatch[4];
             $conversion = $fmatch[5];
 
             $positive = true;
@@ -347,16 +442,16 @@ class Currency implements CurrencyInterface
             $value = number_format(
                 $value,
                 $right,
-                $locale['mon_decimal_point'],
-                $flags['nogroup'] ? '' : $locale['mon_thousands_sep']
+                $decimalPoint,
+                $flags['nogroup'] ? '' : $thousandsSeparator
             );
-            $value = @explode($locale['mon_decimal_point'], $value);
+            $value = explode($decimalPoint, $value);
 
             $n = strlen((string) $prefix) + strlen($currency) + strlen($value[0]);
             if ($left > 0 && $left > $n) {
                 $value[0] = str_repeat($flags['fillchar'], $left - $n) . $value[0];
             }
-            $value = implode($locale['mon_decimal_point'], $value);
+            $value = implode($decimalPoint, $value);
             if ($locale["{$letter}_cs_precedes"]) {
                 $value = $prefix . $currency . $space . $value . $suffix;
             } else {
