@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValCurs Date="25/12/2026" name="Foreign Currency Market">
+    <Valute ID="R01235">
+        <NumCode>840</NumCode>
+        <CharCode>USD</CharCode>
+        <Nominal>1</Nominal>
+        <Name>Доллар США</Name>
+        <Value>78,2000</Value>
+        <VunitRate>78,2</VunitRate>
+    </Valute>
+    <Valute ID="R01239">
+        <NumCode>978</NumCode>
+        <CharCode>EUR</CharCode>
+        <Nominal>1</Nominal>
+        <Name>Евро</Name>
+        <Value>91,0600</Value>
+        <VunitRate>91,06</VunitRate>
+    </Valute>
+    <Valute ID="R01375">
+        <NumCode>156</NumCode>
+        <CharCode>CNY</CharCode>
+        <Nominal>1</Nominal>
+        <Name>Юань</Name>
+        <Value>11,5000</Value>
+        <VunitRate>11,5</VunitRate>
+    </Valute>
+    <Valute ID="R01335">
+        <NumCode>398</NumCode>
+        <CharCode>KZT</CharCode>
+        <Nominal>100</Nominal>
+        <Name>Тенге</Name>
+        <Value>15,2000</Value>
+        <VunitRate>0,152</VunitRate>
+    </Valute>
+</ValCurs>

@@ -11,9 +11,8 @@ setup_env:	##@localhost Setup environment at localhost
 	@echo Setting up local environment
 	@composer install
 
-test:       ##@localhost Make tests
-	@php ./tests/test.php
-	@cat ./test.json
+test:       ##@localhost Run PHPUnit tests
+	@php ./vendor/bin/phpunit
 
 # ------------------------------------------------
 # Add the following 'help' target to your makefile, add help text after each target name starting with '\#\#'

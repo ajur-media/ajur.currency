@@ -1,5 +1,5 @@
 .idea
 composer.lock
-tests/test.json
 /vendor/
-
+/.phpunit.cache/
+test.json

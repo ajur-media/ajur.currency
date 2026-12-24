@@ -376,12 +376,12 @@ class Currency implements CurrencyInterface
             $amount = str_replace(',', '.', $amount);
         }
 
-        $value = (float)$amount;
+        $metadata = self::currencyMetadata($currencyCode);
+        $value = round((float)$amount, $metadata['precision']);
         if ($value == 0.0) {
             $value = 0.0;
         }
 
-        $metadata = self::currencyMetadata($currencyCode);
         $negative = $value < 0;
         $formatted = number_format(
             abs($value),

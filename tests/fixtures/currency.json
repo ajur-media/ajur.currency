@@ -1,0 +1,32 @@
+{
+    "update_ts": 1750946375,
+    "update_time": "2025-06-26 13-59-35",
+    "summary": {
+        "USD": "78.20",
+        "EUR": "91.06",
+        "CNY": "11.50"
+    },
+    "data": {
+        "USD": {
+            "Code": "USD",
+            "Name": "Доллар США",
+            "Value": "78.20",
+            "Nominal": "1",
+            "PureValue": "78,1959"
+        },
+        "EUR": {
+            "Code": "EUR",
+            "Name": "Евро",
+            "Value": "91.06",
+            "Nominal": "1",
+            "PureValue": "91,0599"
+        },
+        "CNY": {
+            "Code": "CNY",
+            "Name": "Юань",
+            "Value": "11.50",
+            "Nominal": "1",
+            "PureValue": "11,5000"
+        }
+    }
+}
