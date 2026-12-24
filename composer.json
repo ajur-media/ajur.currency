@@ -15,7 +15,7 @@
     "ext-json": "*",
     "ext-simplexml": "*",
     "psr/log": "*",
-    "curl/curl": "^2"
+    "mj4444/simple-http-client": "0.2.0"
   },
   "autoload": {
     "psr-4": {

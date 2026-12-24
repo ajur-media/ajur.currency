@@ -2,6 +2,7 @@
 
 namespace AJUR\Toolkit;
 
+use Mj4444\SimpleHttpClient\Contracts\HttpClientInterface;
 use Psr\Log\LoggerInterface;
 
 interface CurrencyInterface
@@ -9,13 +10,13 @@ interface CurrencyInterface
     /**
      *
      */
-    const CBR_URL = 'http://www.cbr.ru/scripts/XML_daily.asp';
+    const CBR_URL = 'https://www.cbr.ru/scripts/XML_daily.asp';
 
     const credentials = [
         // internal codes
         'currencies'    =>  [ 'R01235', 'R01239' ], // usd, euro
         'API_key'       =>  '',
-        'URL'           =>  'http://www.cbr.ru/scripts/XML_daily.asp'
+        'URL'           =>  'https://www.cbr.ru/scripts/XML_daily.asp'
     ];
 
     /**
@@ -24,9 +25,14 @@ interface CurrencyInterface
      *
      * @param array $options
      * @param LoggerInterface|null $logger
+     * @param HttpClientInterface|null $httpClient
      * @return void
      */
-    public static function init(array $options = [], ?LoggerInterface $logger = null): void;
+    public static function init(
+        array $options = [],
+        ?LoggerInterface $logger = null,
+        ?HttpClientInterface $httpClient = null
+    ): void;
 
     /**
      * Фильтрует набор данных из ЦБР на предмет валют по набору кодов

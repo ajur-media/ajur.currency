@@ -2,8 +2,10 @@
 
 namespace AJUR\Toolkit;
 
-use Curl\Curl;
 use DateTime;
+use Mj4444\SimpleHttpClient\Contracts\HttpClientInterface;
+use Mj4444\SimpleHttpClient\CurlHttpClient;
+use Mj4444\SimpleHttpClient\HttpRequest\HttpRequest;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use RuntimeException;
@@ -51,12 +53,24 @@ class Currency implements CurrencyInterface
     private static ?LoggerInterface $logger = null;
 
     /**
+     * @var HttpClientInterface|null
+     */
+    private static ?HttpClientInterface $httpClient = null;
+
+    private const HTTP_CONNECT_TIMEOUT_MS = 5000;
+    private const HTTP_TIMEOUT_MS = 15000;
+
+    /**
      * @param array $options
      * @param LoggerInterface|null $logger
+     * @param HttpClientInterface|null $httpClient
      * @return void
      */
-    public static function init(array $options = [], ?LoggerInterface $logger = null): void
-    {
+    public static function init(
+        array $options = [],
+        ?LoggerInterface $logger = null,
+        ?HttpClientInterface $httpClient = null
+    ): void {
         /*self::$options['locale']
             = array_key_exists('locale', $options)
             ? $options['locale']
@@ -91,6 +105,7 @@ class Currency implements CurrencyInterface
             : new NullLogger();*/
 
         self::$logger = $logger ?? new NullLogger();
+        self::$httpClient = $httpClient;
     }
 
     /**
@@ -104,6 +119,18 @@ class Currency implements CurrencyInterface
     }
 
     /**
+     * Возвращает HTTP-клиент с таймаутами по умолчанию.
+     *
+     * @return HttpClientInterface
+     */
+    private static function httpClient(): HttpClientInterface
+    {
+        return self::$httpClient ??= (new CurlHttpClient())
+            ->setConnectTimeout(self::HTTP_CONNECT_TIMEOUT_MS)
+            ->setTimeout(self::HTTP_TIMEOUT_MS);
+    }
+
+    /**
      * Фильтрует набор данных из ЦБР на предмет валют по набору кодов
      *
      * @param array $codes
@@ -114,7 +141,7 @@ class Currency implements CurrencyInterface
     {
         $daily = self::loadCurrencyDataset($fetch_date);
 
-        if (!$daily || !array_key_exists('Valute', $daily)) {
+        if (!$daily || !array_key_exists('Valute', $daily) || !is_array($daily['Valute'])) {
             throw new RuntimeException("[ERROR] CBR API returns empty data");
         }
 
@@ -122,7 +149,7 @@ class Currency implements CurrencyInterface
         $cbr_prices_compact = [];
 
         $cbr_prices_full = array_filter($daily['Valute'], function ($price) use (&$cbr_prices, &$cbr_prices_compact, $codes) {
-            if (empty($codes) || in_array($price['CharCode'], $codes)) {
+            if (empty($codes) || in_array($price['CharCode'], $codes, true)) {
                 $_code = $price['CharCode'];
                 $cbr_prices[ $_code ] = [
                     'Code'      =>  $price['CharCode'],
@@ -287,28 +314,52 @@ class Currency implements CurrencyInterface
     }
 
     /**
-     * @param $fetch_date
-     * @return mixed
+     * @param string|null $fetch_date
+     * @return array
      */
-    private static function loadCurrencyDataset($fetch_date): mixed
+    private static function loadCurrencyDataset(?string $fetch_date): array
     {
-        $fetch_date ??= (new DateTime())->format('d/m/Y');
-        $url = self::CBR_URL;
+        $fetchDate = $fetch_date ?? (new DateTime())->format('d/m/Y');
+        $request = new HttpRequest(self::CBR_URL, ['date_req' => $fetchDate]);
 
-        $curl = new Curl();
-        $curl->setCookie('stay_here', 1);
-        $curl->setOpt(CURLOPT_RETURNTRANSFER, true);
-        $curl->setOpt(CURLOPT_FOLLOWLOCATION, false);
-        $curl->setOpt(CURLOPT_MAXREDIRS,10);
-        $curl->get($url, ['date_req'  =>  $fetch_date]);
-
-        if ($curl->error) {
-            throw new RuntimeException("[CURL] Error", $curl->error_code);
+        try {
+            $response = self::httpClient()->request($request);
+            $response->checkHttpCode(200);
+            $body = $response->getBody();
+        } catch (\Throwable $e) {
+            throw new RuntimeException('[HTTP] Error: ' . $e->getMessage(), (int)$e->getCode(), $e);
         }
 
-        $xml = simplexml_load_string($curl->response);
-        $json = json_encode( $xml );
-        return json_decode( $json , true );
+        try {
+            $previousUseErrors = libxml_use_internal_errors(true);
+            try {
+                $xml = simplexml_load_string($body);
+                $xmlErrors = libxml_get_errors();
+            } finally {
+                libxml_clear_errors();
+                libxml_use_internal_errors($previousUseErrors);
+            }
+
+            if ($xml === false) {
+                $errorMessage = isset($xmlErrors[0]) ? trim($xmlErrors[0]->message) : 'Unknown XML error';
+                throw new RuntimeException('[CBR] Invalid XML response: ' . $errorMessage);
+            }
+
+            $json = json_encode($xml);
+            if ($json === false) {
+                throw new RuntimeException('[CBR] Cannot encode XML response');
+            }
+
+            $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (RuntimeException $e) {
+            throw $e;
+        } catch (\Throwable $e) {
+            throw new RuntimeException('[CBR] Invalid XML response: ' . $e->getMessage(), 0, $e);
+        }
+
+        self::$cbr_response_raw_data = is_array($data) ? $data : [];
+
+        return self::$cbr_response_raw_data;
     }
 
     /**
