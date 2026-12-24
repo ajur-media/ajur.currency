@@ -178,13 +178,58 @@ class Currency implements CurrencyInterface
             'summary'       =>  self::getPricesCompact(),
             'data'          =>  self::getPrices()
         ];
-        $written_bytes = file_put_contents(
-            $filename,
-            json_encode($asset, JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE),
-            LOCK_EX
-        );
-        // return $written_bytes === false ? -1 : $written_bytes;
-        return $written_bytes ?: -1;
+
+        try {
+            $json = json_encode(
+                $asset,
+                JSON_PRETTY_PRINT | JSON_PRESERVE_ZERO_FRACTION | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR
+            );
+        } catch (\Throwable $e) {
+            self::logger()->error('[ERROR] Store Currency', ['message' => $e->getMessage(), 'exception' => $e]);
+            return -1;
+        }
+
+        $directory = dirname($filename);
+        if ($filename === '' || !is_dir($directory) || !is_writable($directory)) {
+            self::logger()->error('[ERROR] Store Currency: directory is not writable', ['filename' => $filename]);
+            return -1;
+        }
+
+        $temp = @tempnam($directory, '.currency-');
+        if ($temp === false) {
+            self::logger()->error('[ERROR] Store Currency: cannot create temporary file', ['filename' => $filename]);
+            return -1;
+        }
+
+        try {
+            $writtenBytes = file_put_contents($temp, $json);
+            if ($writtenBytes === false) {
+                @unlink($temp);
+                self::logger()->error('[ERROR] Store Currency: cannot write temporary file', ['filename' => $filename]);
+                return -1;
+            }
+
+            if (file_exists($filename)) {
+                $mode = fileperms($filename) & 0777;
+                if ($mode !== 0) {
+                    @chmod($temp, $mode);
+                }
+            } else {
+                @chmod($temp, 0666 & ~umask());
+            }
+
+            if (!@rename($temp, $filename)) {
+                @unlink($temp);
+                self::logger()->error('[ERROR] Store Currency: cannot replace target file', ['filename' => $filename]);
+                return -1;
+            }
+
+            return $writtenBytes;
+        } catch (\Throwable $e) {
+            @unlink($temp);
+            self::logger()->error('[ERROR] Store Currency', ['message' => $e->getMessage(), 'exception' => $e]);
+            return -1;
+        }
     }
 
     /**
@@ -202,7 +247,7 @@ class Currency implements CurrencyInterface
                 throw new RuntimeException( "Currency file not defined (null or empty string given)", 4 );
             }
 
-            if (!file_exists($filename)) {
+            if (!is_file($filename)) {
                 throw new RuntimeException("Currency file `{$filename}` not found", 1);
             }
 
@@ -215,21 +260,27 @@ class Currency implements CurrencyInterface
                 throw new RuntimeException( "Currency file `{$filename}` can't be retrieved", 1 );
             }
 
-            $file_content = json_decode($file_content, true);
+            $file_content = json_decode($file_content, true, 512, JSON_THROW_ON_ERROR);
             if (!is_array($file_content)) {
                 throw new RuntimeException( "Currency data can't be parsed", 2 );
             }
 
-            if (!array_key_exists('summary', $file_content)) {
+            if (!array_key_exists('summary', $file_content) || !is_array($file_content['summary'])) {
                 throw new RuntimeException( "Currency file does not contain DATA section", 3 );
             }
 
+            $formatted = [];
             foreach ($file_content['summary'] as $currency_code => $currency_data) {
-                $current_currency[$currency_code] = self::formatFileValue($currency_data, (string)$currency_code);
+                if (!is_string($currency_code) || $currency_code === '' || !is_numeric($currency_data)) {
+                    throw new RuntimeException("Currency data has invalid summary entry", 2);
+                }
+                $formatted[$currency_code] = self::formatFileValue($currency_data, $currency_code);
             }
+            $current_currency = $formatted;
 
-        } catch (RuntimeException $e) {
-            self::logger()->error('[ERROR] Load Currency ', [$e->getMessage()]);
+        } catch (\Throwable $e) {
+            self::logger()->error('[ERROR] Load Currency', ['message' => $e->getMessage(), 'exception' => $e]);
+            $current_currency = [];
         }
 
         return $current_currency;
